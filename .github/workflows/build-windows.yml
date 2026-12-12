@@ -1,0 +1,59 @@
+name: Build CPULON PC (Windows)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install JS deps
+        run: npm install
+
+      - name: Get app icon
+        shell: pwsh
+        run: |
+          curl.exe -L -o AppIcon-1024.png https://raw.githubusercontent.com/BrandonLuybenCA/cpulon/main/CPULON/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+          npx tauri icon AppIcon-1024.png
+          if (!(Test-Path src-tauri/icons/icon.ico)) { throw "icon.ico was not generated" }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          npx tauri build
+          if ($LASTEXITCODE -ne 0) { npx tauri build --no-bundle }
+
+      - name: Check exe
+        shell: pwsh
+        run: |
+          $exe = "src-tauri/target/release/cpulon-pc.exe"
+          if (!(Test-Path $exe)) { throw "cpulon-pc.exe was not built" }
+          $mb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
+          Write-Host "cpulon-pc.exe = $mb MB"
+          if ((Get-Item $exe).Length -gt 20MB) { Write-Host "::warning::exe is over 20MB, size target missed" }
+
+      - name: Publish release v0.1.0
+        shell: pwsh
+        run: |
+          $exe = "src-tauri/target/release/cpulon-pc.exe"
+          gh release create v0.1.0 --title "CPULON PC v0.1.0" --notes "First PC build. Tiny portable browser for Windows — runs on the Edge engine already on your PC, no install, just run the exe. Downloads go straight to your USB drive when you pick one as the download location in Settings." 2>$null
+          gh release upload v0.1.0 $exe --clobber
+          $nsis = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($nsis) { gh release upload v0.1.0 $nsis.FullName --clobber }
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

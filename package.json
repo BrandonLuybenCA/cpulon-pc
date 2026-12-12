@@ -1,0 +1,1 @@
+{"description":"CPULON for Windows - a tiny PC browser with USB downloads","devDependencies":{"@tauri-apps/cli":"^2"},"name":"cpulon-pc","private":true,"scripts":{"tauri":"tauri"},"version":"0.1.0"}
