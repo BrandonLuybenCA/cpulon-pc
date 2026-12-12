@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use sysinfo::Disks;
-use tauri::{LogicalPosition, LogicalSize, Manager, WebviewUrl};
+use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl};
 
 /// Height of the chrome (tab bar + toolbar) in logical pixels.
 /// Tab webviews live below this line.
@@ -296,7 +296,7 @@ async fn create_tab(
         });
 
     // Hide the other tabs, then add the new one on top.
-    for wv in app.webviews() {
+    for wv in app.webviews().values() {
         if wv.label().starts_with("tab-") {
             let _ = wv.hide();
         }
@@ -315,13 +315,13 @@ async fn create_tab(
 #[tauri::command]
 async fn switch_tab(app: tauri::AppHandle, label: String) -> Result<(), String> {
     let window = app.get_window("main").ok_or("main window missing")?;
-    for wv in app.webviews() {
+    for wv in app.webviews().values() {
         if !wv.label().starts_with("tab-") {
             continue;
         }
         if wv.label() == label {
             wv.show().map_err(|e| e.to_string())?;
-            layout_webview(&window, &wv, CHROME_HEIGHT)?;
+            layout_webview(&window, wv, CHROME_HEIGHT)?;
             let _ = wv.set_focus();
         } else {
             let _ = wv.hide();
@@ -340,7 +340,7 @@ async fn close_tab(app: tauri::AppHandle, label: String) -> Result<(), String> {
 
 #[tauri::command]
 async fn navigate_tab(app: tauri::AppHandle, label: String, url: String) -> Result<(), String> {
-    let mut wv = app.get_webview(&label).ok_or("no such tab")?;
+    let wv = app.get_webview(&label).ok_or("no such tab")?;
     let parsed: url::Url = url.parse().map_err(|_| format!("bad url: {}", url))?;
     wv.navigate(parsed).map_err(|e| e.to_string())?;
     Ok(())
@@ -367,10 +367,10 @@ async fn tab_reload(app: tauri::AppHandle, label: String) -> Result<(), String> 
 #[tauri::command]
 async fn layout_tabs(app: tauri::AppHandle, chrome_height: f64) -> Result<(), String> {
     let window = app.get_window("main").ok_or("main window missing")?;
-    for wv in app.webviews() {
+    for wv in app.webviews().values() {
         if wv.label().starts_with("tab-") {
             // Only the visible one needs exact bounds, but setting all is cheap.
-            layout_webview(&window, &wv, chrome_height)?;
+            layout_webview(&window, wv, chrome_height)?;
         }
     }
     Ok(())
